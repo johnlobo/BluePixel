@@ -57,6 +57,23 @@ const VOLUME_LEVELS = [0.25, 0.5, 0.75, 1];
 let volume = Number(readPreference("volume", "1"));
 if (!VOLUME_LEVELS.includes(volume)) volume = 1;
 let audioGain;
+const advancedDefaults = { crtc_type: 0, ram_kb: 128, plus: false, plus_ppi: false, fast_disc: true, turbo: false,
+  four_drives: false, amdrum: false, digiblaster: false, multiface: false, joystick: true, amx: false,
+  linear_palette: false, sample_rate: 44100, stereo: true, disc_sound: false, tape_sound: true,
+  enable_32_roms: false, refresh_50hz: true };
+let advancedConfig = advancedDefaults;
+try { advancedConfig = { ...advancedDefaults, ...JSON.parse(readPreference("advanced-config", "{}")) }; }
+catch { advancedConfig = advancedDefaults; }
+
+function applyAdvancedConfig(changes) {
+  advancedConfig = core.configure({ ...changes });
+  writePreference("advanced-config", JSON.stringify(advancedConfig));
+  status.textContent = "Advanced machine configuration applied.";
+}
+
+function configToggle(label, key) {
+  return menuItem(`${label}${advancedConfig[key] ? "  ✓" : ""}`, () => applyAdvancedConfig({ [key]: !advancedConfig[key] }));
+}
 
 function closeMenu() {
   menuOpen = false;
@@ -152,6 +169,18 @@ function menuGroups() {
             ? "Gamepad connected. Use the D-pad or left stick; A/B are fire buttons."
             : "Connect a standard gamepad, then press a button to use it.";
         }),
+      ]),
+      menuBranch("Advanced", [
+        menuBranch("CRTC Type", [0, 1, 2, 3, 4].map(value => menuItem(`Type ${value}${advancedConfig.crtc_type === value ? "  ✓" : ""}`, () => applyAdvancedConfig({ crtc_type: value })))),
+        menuBranch("RAM", [64, 128, 320, 576].map(value => menuItem(`${value} KB${advancedConfig.ram_kb === value ? "  ✓" : ""}`, () => applyAdvancedConfig({ ram_kb: value })))),
+        configToggle("Amstrad Plus", "plus"), configToggle("Plus PPI", "plus_ppi"),
+        configToggle("Fast Disc", "fast_disc"), configToggle("Turbo CPU", "turbo"),
+        configToggle("Four Drives", "four_drives"), configToggle("AMX Mouse", "amx"),
+        configToggle("AMDrum", "amdrum"), configToggle("Digiblaster", "digiblaster"),
+        configToggle("Multiface II", "multiface"), configToggle("Joystick", "joystick"),
+        configToggle("Linear Palette", "linear_palette"), configToggle("Stereo", "stereo"),
+        configToggle("Disc Sounds", "disc_sound"), configToggle("Tape Sounds", "tape_sound"),
+        configToggle("32 ROM Slots", "enable_32_roms"), configToggle("50 Hz Refresh", "refresh_50hz"),
       ]),
     ] },
     { label: "Debug", items: [
@@ -288,6 +317,11 @@ let lastTime = 0;
 let frameDebt = 0;
 let hasOS = false;
 let hasBasic = false;
+// ?machine=464|664|6128 (default 6128): chosen once, before the ROMs load. The disk ROM stays (a 464 or 664 with a
+// DDI-1 interface reads discs too).
+const launchParams = parseLaunchParams(location.search, location.href);
+const machineName = `CPC ${launchParams.machine}`;
+const MACHINE_ROMS = { 464: ["OS464.ROM", "BASIC1-0.ROM"], 664: ["OS664.ROM", "BASIC664.ROM"], 6128: ["OS6128.ROM", "BASIC1-1.ROM"] };
 let hasSnapshot = false;
 let currentSnapshotName = "";
 const loadedROMs = { os: null, basic: null, amsdos: null };
@@ -298,6 +332,8 @@ let audioNode;
 let audioPtr;
 let pressed = new Map();
 let audioConnected = false;
+let amxButtons = 0;
+let debugScreenView = "normal";
 
 try {
   core = await createBluePixelApi(createBluePixelCore);
@@ -307,11 +343,28 @@ try {
   screenWrap.style.maxWidth = `${displayWidth}px`;
   try { initializeAudioGraph(); }
   catch (error) { soundEnabled = false; soundButton.textContent = "Sound Off"; console.warn(error.message); }
-  status.textContent = "Loading the CPC 6128 ROM set…";
+  status.textContent = `Loading the ${machineName} ROM set…`;
 } catch (error) {
   status.textContent = `Could not start WebAssembly: ${error.message}`;
   throw error;
 }
+
+canvas.addEventListener("mousemove", event => {
+  if (advancedConfig.amx && (event.movementX || event.movementY)) core.amxMouse(event.movementX, event.movementY, amxButtons);
+});
+canvas.addEventListener("mousedown", event => {
+  if (!advancedConfig.amx || event.button > 2) return;
+  event.preventDefault();
+  amxButtons |= event.button === 2 ? 2 : 1;
+  core.amxMouse(0, 0, amxButtons);
+});
+canvas.addEventListener("mouseup", event => {
+  if (!advancedConfig.amx || event.button > 2) return;
+  event.preventDefault();
+  amxButtons &= ~(event.button === 2 ? 2 : 1);
+  core.amxMouse(0, 0, amxButtons);
+});
+canvas.addEventListener("contextmenu", event => { if (advancedConfig.amx) event.preventDefault(); });
 
 function transfer(bytes, action) {
   const ptr = core._malloc(bytes.byteLength);
@@ -377,27 +430,32 @@ basicROM.addEventListener("change", () => loadROMFromFolder(basicROM, 0, "basic"
 amsdosROM.addEventListener("change", () => loadROMFromFolder(amsdosROM, 7, "amsdos"));
 
 async function loadDefaultROMs() {
+  if (launchParams.machine !== "6128") {
+    if (!core.setModel(launchParams.machine)) throw new Error(`Could not switch to the ${machineName}.`);
+    [osROM.value, basicROM.value] = MACHINE_ROMS[launchParams.machine];
+  }
+  advancedConfig = core.configure(advancedConfig);
   const results = await Promise.all([
     loadROMFromFolder(osROM, -1, "os"),
     loadROMFromFolder(basicROM, 0, "basic"),
     loadROMFromFolder(amsdosROM, 7, "amsdos"),
   ]);
   if (!hasOS || !hasBasic) {
-    hint.textContent = "Could not load the CPC 6128 ROMs. Open Settings → Memory to choose a ROM.";
-    updateReady("Required CPC 6128 ROMs could not be loaded.");
+    hint.textContent = `Could not load the ${machineName} ROMs. Open Settings → Memory to choose a ROM.`;
+    updateReady(`Required ${machineName} ROMs could not be loaded.`);
     return;
   }
   running = true;
   runButton.textContent = "Pause";
   clearHintAfterFrame = true;
-  status.textContent = results[2] ? "CPC 6128 ROM set loaded. Running." : "CPC 6128 is running without the optional disk ROM.";
+  status.textContent = results[2] ? `${machineName} ROM set loaded. Running.` : `${machineName} is running without the optional disk ROM.`;
   await startFromUrl();
 }
 loadDefaultROMs();
 
 // ?disk=…&sym=…&run=…&warp=… (see web/README.md, "Carga por URL")
 async function startFromUrl() {
-  const params = parseLaunchParams(location.search, location.href);
+  const params = launchParams;
   if (!params.active && !params.errors.length) return;
   const problems = [];
   let pending = null;   // saved-files set-up for the disc, until it is in the drive
@@ -603,6 +661,7 @@ function getDebuggerState() {
       end: core.debugBreakpointEnd(id),
       condition,
       passCount: core.debugBreakpointPassCount(id),
+      log: core.debugBreakpointLog(id),
     };
   });
   return { registers, pc, instructions, breakpoints, running, message: debuggerMessage };
@@ -647,6 +706,13 @@ window.bluePixelDebugger = {
   stepInto() {
     core.debugAttach(); core.debugPause(); running = false; runButton.textContent = "Resume";
     core.debugStepInto(); debuggerMessage = "Executed one instruction."; drawFrame();
+  },
+  stepOver() {
+    core.debugAttach(); core.debugPause(); running = false; runButton.textContent = "Resume";
+    const result = core.debugStepOver();
+    if (result.running) { running = true; runButton.textContent = "Pause"; debuggerMessage = "Running over the current instruction."; }
+    else debuggerMessage = "Executed one instruction.";
+    drawFrame();
   },
   stepOut() {
     core.debugAttach(); core.debugStepOut(); running = true; runButton.textContent = "Pause";
@@ -734,6 +800,14 @@ window.bluePixelDebugger = {
     debuggerMessage = `Wrote ${debugHex(value, 2)} at ${debugHex(address)}.`;
     status.textContent = debuggerMessage;
   },
+  historyEnable(enabled) { return core.debugHistoryEnable(enabled); },
+  history(limit) { return core.debugHistory(limit); },
+  historyClear() { return core.debugHistoryClear(); },
+  evaluate(expression) { return core.debugEval(expression); },
+  setBreakpointLog(id, message) { return core.debugSetBreakpointLog(id, message); },
+  getLog(since) { return core.debugLog(since); },
+  clearLog() { return core.debugLogClear(); },
+  screenView(view) { debugScreenView = view; drawFrame(); return view; },
   windowClosed() { debuggerWindow = null; },
 };
 
@@ -1135,6 +1209,18 @@ window.addEventListener("pointerdown", () => resumeAudio(), { capture: true });
 
 function drawFrame() {
   if (!core) return;
+  if (debugScreenView !== "normal") {
+    const rendered = core.debugScreen(debugScreenView);
+    for (let y = 0; y < rendered.height; y++) for (let x = 0; x < rendered.width; x++) {
+      const source = (y * rendered.width + x) * 4;
+      const pixel = rendered.bytes[source] | (rendered.bytes[source + 1] << 8) | (rendered.bytes[source + 2] << 16) | 0xFF000000;
+      imageWords[(y * 2) * canvas.width + x] = pixel;
+      imageWords[(y * 2 + 1) * canvas.width + x] = pixel;
+    }
+    ctx.putImageData(image, 0, 0);
+    if (menuOpen) drawAppMenu();
+    return;
+  }
   const ptr = core.renderFrame();
   if (!ptr) return;
   const pixels = core.HEAPU32.subarray(ptr >> 2, (ptr >> 2) + canvas.width * canvas.height);

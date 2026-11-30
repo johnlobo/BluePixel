@@ -1,7 +1,8 @@
-// Start-up from URL parameters: ?disk=…&sym=…&run=…&warp=…
+// Start-up from URL parameters: ?disk=…&sym=…&run=…&warp=…&machine=…
 // Pure logic, no DOM and no core: app.js supplies the I/O, Tests/wasm/test_autoload.mjs supplies fakes.
 
 export const MAX_WARP_FRAMES = 3000;   // 60 s of emulated time, run without drawing
+export const MACHINES = ["464", "664", "6128"];   // ?machine=: model and its ROM set (default 6128)
 export const BOOT_FRAMES = 150;        // same boot wait as Tests/wasm/test_web_client.mjs before typing
 const MAX_RUN_LENGTH = 200;
 
@@ -42,8 +43,16 @@ export function parseLaunchParams(search, pageHref) {
     else warp = Math.min(value, MAX_WARP_FRAMES);
   }
 
+  // The model is chosen before the ROMs load (app.js), so it does not make the start-up sequence active.
+  let machine = "6128";
+  const machineText = query.get("machine");
+  if (machineText !== null && machineText !== "") {
+    if (MACHINES.includes(machineText)) machine = machineText;
+    else errors.push(`machine: must be one of ${MACHINES.join(", ")}`);
+  }
+
   const active = Boolean(disk || sym || run || warp);
-  return { active, disk, sym, run, warp, errors };
+  return { active, disk, sym, run, warp, machine, errors };
 }
 
 function fileName(url) {

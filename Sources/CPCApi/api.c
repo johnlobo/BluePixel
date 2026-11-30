@@ -139,11 +139,14 @@ static char *dispatch_inner(CPCApiSession *s, const char *request, Parser *pp) {
             }
         }
         snprintf(out, sizeof out,
-                 "{\"api_version\":\"1.4\",\"state_format\":1,\"machine\":\"CPC 6128\","
+                 "{\"api_version\":\"1.6\",\"state_format\":1,\"machine\":\"%s\","
                  "\"roms_loaded\":{\"os\":%s,\"basic\":%s,\"amsdos\":%s},"
                  "\"capabilities\":[\"run\",\"headless\",\"capture\",\"memory\",\"input\",\"audio\",\"tape\",\"disc\","
                  "\"display\",\"debugger\"],"
                  "\"transports\":[%s]}",
+                 c->model == CPC_MODEL_464   ? "CPC 464"
+                 : c->model == CPC_MODEL_664 ? "CPC 664"
+                                             : "CPC 6128",
                  c->rom_lower ? "true" : "false", c->rom_upper[0] ? "true" : "false",
                  c->rom_upper[7] ? "true" : "false", transports);
     } else if (!strcmp(m, "rom.load")) {
@@ -185,6 +188,84 @@ static char *dispatch_inner(CPCApiSession *s, const char *request, Parser *pp) {
             c->dbg->step_out = false;
         }
         strcpy(out, "true");
+    } else if (!strcmp(m, "machine.set_model")) {
+        /* The model sets the RAM (64K on the 464 and 664, 128K on the 6128); the ROMs stay as loaded, so a client
+         * loads the matching OS and BASIC with rom.load. Cold reset, like switching the machine on. */
+        char *model = api_str(pp, api_field(pp, a, "model"));
+        CPCModel next = CPC_MODEL_6128;
+        if (model && !strcmp(model, "464")) {
+            next = CPC_MODEL_464;
+        } else if (model && !strcmp(model, "664")) {
+            next = CPC_MODEL_664;
+        } else if (!model || strcmp(model, "6128")) {
+            err = "model must be 464, 664 or 6128";
+        }
+        if (!err) {
+            CPCConfig cfg = c->cfg;
+            cfg.ram_kb = next == CPC_MODEL_6128 ? 128 : 64;
+            c->model = next;
+            cpc_configure(c, &cfg);
+            cpc_reset(c, true);
+            strcpy(out, "true");
+        }
+        free(model);
+    } else if (!strcmp(m, "machine.configure")) {
+        CPCConfig cfg = c->cfg;
+        long v;
+#define CONFIG_INT(name, field, lo, hi)                                                                                \
+    do {                                                                                                               \
+        int f = api_field(pp, a, name);                                                                                \
+        if (f && (!api_req_int(pp, f, &v) || v < (lo) || v > (hi)))                                                    \
+            err = name " out of range";                                                                                \
+        else if (f)                                                                                                    \
+            cfg.field = v;                                                                                             \
+    } while (0)
+#define CONFIG_BOOL(name, field)                                                                                       \
+    do {                                                                                                               \
+        int f = api_field(pp, a, name);                                                                                \
+        if (f)                                                                                                         \
+            cfg.field = api_boolean(pp, f, cfg.field);                                                                 \
+    } while (0)
+        CONFIG_INT("crtc_type", type, 0, 4);
+        CONFIG_INT("ram_kb", ram_kb, 64, 576);
+        CONFIG_INT("sample_rate", sample_rate, 22050, 44100);
+        CONFIG_BOOL("plus", plus);
+        CONFIG_BOOL("plus_ppi", plus_ppi);
+        CONFIG_BOOL("fast_disc", fast_disc);
+        CONFIG_BOOL("turbo", turbo);
+        CONFIG_BOOL("four_drives", four_drives);
+        CONFIG_BOOL("amdrum", amdrum);
+        CONFIG_BOOL("digiblaster", digiblaster);
+        CONFIG_BOOL("multiface", multiface);
+        CONFIG_BOOL("joystick", joystick_enabled);
+        CONFIG_BOOL("linear_palette", linear_palette);
+        CONFIG_BOOL("stereo", stereo);
+        CONFIG_BOOL("disc_sound", disc_sound);
+        CONFIG_BOOL("tape_sound", tape_sound);
+        CONFIG_BOOL("enable_32_roms", enable_32_roms);
+        CONFIG_BOOL("refresh_50hz", refresh_50hz);
+#undef CONFIG_BOOL
+#undef CONFIG_INT
+        int amx = api_field(pp, a, "amx");
+        if (!err) {
+            cpc_configure(c, &cfg);
+            if (amx) {
+                c->amx_enabled = api_boolean(pp, amx, c->amx_enabled);
+            }
+            snprintf(out, sizeof out,
+                     "{\"crtc_type\":%u,\"ram_kb\":%d,\"plus\":%s,\"plus_ppi\":%s,\"fast_disc\":%s,\"turbo\":%s,\"four_"
+                     "drives\":%s,\"amdrum\":%s,\"digiblaster\":%s,\"multiface\":%s,\"joystick\":%s,\"amx\":%s,"
+                     "\"linear_palette\":%s,\"sample_rate\":%d,\"stereo\":%s,\"disc_sound\":%s,\"tape_sound\":%s,"
+                     "\"enable_32_roms\":%s,\"refresh_50hz\":%s}",
+                     cfg.type, cfg.ram_kb, cfg.plus ? "true" : "false", cfg.plus_ppi ? "true" : "false",
+                     cfg.fast_disc ? "true" : "false", cfg.turbo ? "true" : "false", cfg.four_drives ? "true" : "false",
+                     cfg.amdrum ? "true" : "false", cfg.digiblaster ? "true" : "false",
+                     cfg.multiface ? "true" : "false", cfg.joystick_enabled ? "true" : "false",
+                     c->amx_enabled ? "true" : "false", cfg.linear_palette ? "true" : "false", cfg.sample_rate,
+                     cfg.stereo ? "true" : "false", cfg.disc_sound ? "true" : "false",
+                     cfg.tape_sound ? "true" : "false", cfg.enable_32_roms ? "true" : "false",
+                     cfg.refresh_50hz ? "true" : "false");
+        }
     } else if (!strcmp(m, "run.frames")) {
         long n = api_num(pp, api_field(pp, a, "count"), 1);
         if (n < 0 || n > 1000000) {
@@ -495,9 +576,7 @@ static char *dispatch_inner(CPCApiSession *s, const char *request, Parser *pp) {
     return ret;
 }
 
-/* Evaluating a symbolic address (dbg_eval) attaches a Debugger with the execution history ring on. The ring costs
- * time on every instruction and no method exposes it, so no call leaves it running, whatever path attached the
- * debugger. */
+/* Evaluating a symbolic address can attach the debugger. History remains off unless the client explicitly enabled it. */
 char *cpc_api_dispatch(CPCApiSession *s, const char *request) {
     Parser *parser =
         malloc(sizeof *parser); /* 130 KB of tokens: on the heap so a small WebAssembly stack is never at risk */
@@ -507,7 +586,7 @@ char *cpc_api_dispatch(CPCApiSession *s, const char *request) {
     char *reply = dispatch_inner(s, request, parser);
     free(parser);
     if (s && s->c && s->c->dbg) {
-        s->c->dbg->hist_on = false;
+        s->c->dbg->hist_on = s->debug_history;
     }
     return reply;
 }

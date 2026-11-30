@@ -36,6 +36,13 @@ const PAGE = "https://cpc.example/bluepixel/index.html";
   assert.equal(p.errors.length, 1);
 }
 {
+  assert.equal(parseLaunchParams("", PAGE).machine, "6128");
+  const m464 = parseLaunchParams("?machine=464", PAGE);
+  assert.equal(m464.machine, "464");
+  assert.equal(m464.active, false, "choosing the model alone does not start the autoload sequence");
+  const badMachine = parseLaunchParams("?machine=6129", PAGE);
+  assert.equal(badMachine.machine, "6128");
+  assert.match(badMachine.errors[0], /^machine:/);
   assert.equal(parseLaunchParams("?warp=999999", PAGE).warp, MAX_WARP_FRAMES);
   const bad = parseLaunchParams("?warp=-3", PAGE);
   assert.equal(bad.warp, 0);

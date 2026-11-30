@@ -25,7 +25,7 @@ long api_address_value(Parser *p, CPC *c, int i);        /* number or debugger e
 unsigned char *api_unb64(const char *s, size_t *out);    /* NULL when malformed */
 char *api_b64(const unsigned char *b, size_t n);
 
-struct CPCApiSession { CPC *c; int boot_target; int boot_configured; bool rom_os, rom_basic, rom_amsdos, borrowed; unsigned transports; atomic_bool cancelled; void (*host_yield)(void *); void *yield_context; };
+struct CPCApiSession { CPC *c; int boot_target; int boot_configured; bool rom_os, rom_basic, rom_amsdos, borrowed, debug_history; unsigned transports; atomic_bool cancelled; void (*host_yield)(void *); void *yield_context; };
 
 /* Growable string for building JSON results. After an allocation failure every call is a no-op and sb.err is set. */
 typedef struct { char *buf; size_t len, cap; bool err; } ApiBuf;

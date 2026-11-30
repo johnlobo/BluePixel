@@ -17,7 +17,12 @@
       <button id="continue" type="button">▶ Continue</button>
       <button id="pause" type="button">Ⅱ Pause</button>
       <button id="step" type="button">Step Into</button>
+      <button id="step-over" type="button">Step Over</button>
       <button id="step-out" type="button">Step Out</button>
+      <button id="show-history" type="button">History…</button>
+      <button id="show-watch" type="button">Watch…</button>
+      <button id="show-log" type="button">Log…</button>
+      <label class="screen-view-label">Screen <select id="screen-view"><option value="normal">Normal</option><option value="raster">Raster</option><option value="vram">Video Memory</option></select></label>
       <button id="load-symbols" type="button">Load Symbols…</button>
       <button id="show-symbols" type="button">Symbols…</button>
       <button id="clear-symbols" type="button">Clear Symbols</button>
@@ -128,6 +133,9 @@
     <p id="gfx-info" class="graphics-info"></p>
     <p class="condition-help">Wheel or ↑↓ move one row, ←→ one byte, PgUp/PgDn one frame (⇧ for the whole sheet). The address accepts hex, a symbol, a register (HL…) and + or − (numbers are hex: sprite+10 is sprite plus 16).</p>
   </dialog>
+  <dialog id="history-dialog" class="tool-dialog"><div class="dialog-header"><h2>Execution History</h2><button data-close="history-dialog">Close</button></div><div class="tool-actions"><span id="history-info"></span><button id="clear-history">Clear</button></div><div id="history-list" class="tool-list history-list"></div></dialog>
+  <dialog id="watch-dialog" class="tool-dialog"><div class="dialog-header"><h2>Watch</h2><button data-close="watch-dialog">Close</button></div><form id="watch-form" class="tool-actions"><input id="watch-expression" placeholder="HL, symbol, peek(#4000)"><select id="watch-format"><option value="hex">Hex</option><option value="decimal">Decimal</option><option value="binary">Binary</option><option value="byte">Byte at</option><option value="word">Word at</option><option value="bytes">8 bytes at</option><option value="text">Text at (16)</option></select><button>Add</button></form><div id="watch-list" class="tool-list"></div></dialog>
+  <dialog id="log-dialog" class="tool-dialog"><div class="dialog-header"><h2>Logpoints</h2><button data-close="log-dialog">Close</button></div><p class="condition-help">Set a log message on any breakpoint below. Use {expr} for hex and {expr:d} for decimal.</p><div class="tool-actions"><button id="clear-log">Clear Log</button></div><pre id="log-output" class="log-output"></pre></dialog>
   <script type="module" src="debugger-window.js"></script>
 </body>
 </html>

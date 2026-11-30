@@ -170,7 +170,13 @@ function renderBreakpoints(items) {
       status.textContent = result.ok ? "Breakpoint condition applied." : `Condition error: ${result.error}`;
       renderBreakpoints(api.getState().breakpoints);
     });
-    row.append(heading, condition);
+    const log = document.createElement("form"); log.className = "bp-condition";
+    const message = document.createElement("input"); message.className = "condition-expression";
+    message.value = bp.log || ""; message.maxLength = 159; message.placeholder = "log message (optional; breakpoint will not stop)";
+    const applyLog = document.createElement("button"); applyLog.textContent = "Set Log";
+    log.append(message, applyLog);
+    log.addEventListener("submit", event => { event.preventDefault(); api.setBreakpointLog(bp.id, message.value); status.textContent = message.value ? "Logpoint applied." : "Logpoint removed."; renderBreakpoints(api.getState().breakpoints); });
+    row.append(heading, condition, log);
     return row;
   }));
 }
@@ -274,7 +280,9 @@ function render() {
 document.querySelector("#continue").addEventListener("click", () => bridge()?.resume());
 document.querySelector("#pause").addEventListener("click", () => bridge()?.pause());
 document.querySelector("#step").addEventListener("click", () => bridge()?.stepInto());
+document.querySelector("#step-over").addEventListener("click", () => bridge()?.stepOver());
 document.querySelector("#step-out").addEventListener("click", () => bridge()?.stepOut());
+document.querySelector("#screen-view").addEventListener("change", event => bridge()?.screenView(event.currentTarget.value));
 document.querySelector("#reset-t-states").addEventListener("click", () => { bridge()?.resetTstates(); render(); });
 document.querySelector("#close-window").addEventListener("click", () => window.close());
 const symbolInput = document.querySelector("#symbol-file");
@@ -422,6 +430,67 @@ document.querySelector("#memory-breakpoint-form").addEventListener("submit", eve
     renderBreakpoints(bridge().getState().breakpoints);
   } else status.textContent = "Could not add memory breakpoint; the breakpoint limit may be reached.";
 });
+
+// ---- History, watches and logpoints ----
+const historyDialog = document.querySelector("#history-dialog");
+function renderHistory() {
+  const api = bridge(); if (!api) return;
+  api.historyEnable(true);
+  const history = api.history(1024);
+  document.querySelector("#history-info").textContent = `${history.total} instructions, newest first`;
+  document.querySelector("#history-list").replaceChildren(...history.instructions.map((item, index) => {
+    const row = document.createElement("button"); row.type = "button"; row.className = "history-row";
+    const instruction = api.getInstructions(item.pc, 1)[0];
+    row.innerHTML = `<code>-${index + 1}</code><code>${hex(item.pc)}</code><span></span><code>AF ${hex(item.af)} BC ${hex(item.bc)} DE ${hex(item.de)} HL ${hex(item.hl)} SP ${hex(item.sp)}</code>`;
+    row.children[2].textContent = instruction?.text || "";
+    row.addEventListener("click", () => { followPC = false; document.querySelector("#follow-pc").classList.remove("active"); disassemblyRenderStart = -1; renderDisassembly(item.pc, api.getState().pc, true); historyDialog.close(); });
+    return row;
+  }));
+}
+document.querySelector("#show-history").addEventListener("click", () => { renderHistory(); historyDialog.showModal(); });
+document.querySelector("#clear-history").addEventListener("click", () => { bridge()?.historyClear(); renderHistory(); });
+
+let watches = [];
+try { watches = JSON.parse(localStorage.getItem("bluepixel-debug-watches") || "[]"); } catch { watches = []; }
+function saveWatches() { localStorage.setItem("bluepixel-debug-watches", JSON.stringify(watches)); }
+function watchValue(watch) {
+  const api = bridge(); const answer = api?.evaluate(watch.expression);
+  if (!answer?.ok) return answer?.error || "?";
+  const value = Number(answer.value), address = value & 0xFFFF;
+  if (watch.format === "decimal") return String(value);
+  if (watch.format === "binary") return (value & 0xFFFF).toString(2).padStart((value & ~0xFF) ? 16 : 8, "0");
+  if (watch.format === "byte") { const v = api.readMemory(address, 1)[0]; return `${hex(v, 2)}  ${v}`; }
+  if (watch.format === "word") { const b = api.readMemory(address, 2); const v = b[0] | (b[1] << 8); return `${hex(v)}  ${v}`; }
+  if (watch.format === "bytes") return api.readMemory(address, 8).map(v => v.toString(16).padStart(2, "0")).join(" ").toUpperCase();
+  if (watch.format === "text") return api.readMemory(address, 16).map(v => v >= 32 && v < 127 ? String.fromCharCode(v) : ".").join("");
+  return hex(value, (value & ~0xFF) ? 4 : 2);
+}
+function renderWatches() {
+  document.querySelector("#watch-list").replaceChildren(...watches.map((watch, index) => {
+    const row = document.createElement("div"); row.className = "watch-row";
+    const expr = document.createElement("code"); expr.textContent = watch.expression;
+    const fmt = document.createElement("span"); fmt.textContent = watch.format;
+    const value = document.createElement("code"); value.textContent = watchValue(watch);
+    const remove = document.createElement("button"); remove.textContent = "Remove"; remove.addEventListener("click", () => { watches.splice(index, 1); saveWatches(); renderWatches(); });
+    row.append(expr, fmt, value, remove); return row;
+  }));
+}
+document.querySelector("#show-watch").addEventListener("click", () => { renderWatches(); document.querySelector("#watch-dialog").showModal(); });
+document.querySelector("#watch-form").addEventListener("submit", event => { event.preventDefault(); const expression = document.querySelector("#watch-expression").value.trim(); if (!expression) return; watches.push({ expression, format: document.querySelector("#watch-format").value }); saveWatches(); document.querySelector("#watch-expression").value = ""; renderWatches(); });
+
+let logShown = 0;
+function pollLog() {
+  const output = document.querySelector("#log-output");
+  if (!document.querySelector("#log-dialog").open) return;
+  const result = bridge()?.getLog(logShown); if (!result) return;
+  if (result.first > logShown) output.textContent += `… ${result.first - logShown} lines skipped …\n`;
+  if (result.lines.length) output.textContent += result.lines.join("\n") + "\n";
+  logShown = result.total; output.scrollTop = output.scrollHeight;
+}
+document.querySelector("#show-log").addEventListener("click", () => { document.querySelector("#log-dialog").showModal(); pollLog(); });
+document.querySelector("#clear-log").addEventListener("click", () => { bridge()?.clearLog(); logShown = 0; document.querySelector("#log-output").textContent = ""; });
+setInterval(() => { pollLog(); if (document.querySelector("#watch-dialog").open) renderWatches(); }, 300);
+document.querySelectorAll("[data-close]").forEach(button => button.addEventListener("click", () => document.querySelector(`#${button.dataset.close}`).close()));
 
 // ---- Find Graphics ----
 const gfxDialog = document.querySelector("#graphics-dialog");

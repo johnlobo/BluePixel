@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""API 1.4 methods: input, display, audio, tape, disc media and the debugger (debug.*).
+"""API 1.4-1.5 methods: input, display, audio, tape, disc media and the debugger (debug.*).
 
 Needs BLUEPIXEL_ROM_DIR (real or disposable ROMs: nothing here depends on what the firmware does, only on
 properties that hold for any ROM). BLUEPIXEL_NO_BUILD=1 tests the existing binary as it is; BLUEPIXEL_SANITIZE=1
@@ -53,7 +53,7 @@ def b64(data):
 
 # ---- capabilities ----
 caps = call("session.capabilities")
-assert caps["api_version"] == "1.4", caps
+assert caps["api_version"] == "1.6", caps
 for name in ("input", "audio", "tape", "disc", "display", "debugger"):
     assert name in caps["capabilities"], (name, caps)
 
@@ -87,6 +87,17 @@ for method, params, row, bit in (("input.joystick", {"bit": 4}, 9, 4), ("input.j
 fails("input.key", {"key": 80}, "matrix position")
 fails("input.key", {}, "matrix position")
 fails("input.joystick", {"bit": 8}, "0..7")
+
+# ---- machine.set_model ----
+# The model sets the RAM size and cold-resets; ROMs stay loaded. Back to the 6128 so the rest of the file is unchanged.
+assert call("session.capabilities")["machine"] == "CPC 6128"
+for model, name in (("464", "CPC 464"), ("664", "CPC 664"), ("6128", "CPC 6128")):
+    assert call("machine.set_model", {"model": model}) is True
+    caps_model = call("session.capabilities")
+    assert caps_model["machine"] == name and caps_model["roms_loaded"]["os"], caps_model
+fails("machine.set_model", {"model": "6129"}, "model must be")
+fails("machine.set_model", {}, "model must be")
+assert call("session.capabilities")["machine"] == "CPC 6128", "a rejected model leaves the machine alone"
 
 # ---- display.set_monitor / screen.render ----
 # The monitor type only recolours Plus machines (asic.c apply_monitor); the CPC 6128 palette comes straight from the
@@ -290,7 +301,7 @@ big = '{"jsonrpc":"2.0","id":1,"method":"session.capabilities","params":[' + ","
 proc.stdin.write(big)
 proc.stdin.flush()
 reply = json.loads(proc.stdout.readline())
-assert reply.get("result", {}).get("api_version") == "1.4", str(reply)[:200]
+assert reply.get("result", {}).get("api_version") == "1.6", str(reply)[:200]
 
 # ---- machine code in RAM, built into a v1 snapshot: exact control over what executes ----
 # 4000 CALL 4010 / 4003 LD A,(8000) / 4006 LD (C000),A / 4009 JR $ ;  4010 NOP / 4011 NOP / 4012 RET
@@ -483,7 +494,7 @@ assert call("mem.read", {"address": "(" * 10 + "1" + ")" * 10})["address"] == 1
 for depth in (200, 20000):
     fails("mem.read", {"address": "(" * depth + "1" + ")" * depth}, "invalid memory range")
 fails("mem.read", {"address": "-" * 20000 + "1"}, "invalid memory range")
-assert call("session.capabilities")["api_version"] == "1.4", "the process survived the deep expressions"
+assert call("session.capabilities")["api_version"] == "1.6", "the process survived the deep expressions"
 
 # \u0000 would end a C string early: refused everywhere instead of silently truncating
 fails("debug.symbols.set", {"name": "ab\u0000cd", "value": 1}, "name")
@@ -909,6 +920,39 @@ call("disc.load", {"drive": 1, "data_base64": b64((fixture_dir / "nave.dsk").rea
 detected = call("boot_ready.configure", {"file": fixture["disk"]["amsdos_name"], "drive": 1})
 assert detected["address"] == int(fixture["entry"]["address"], 0) == 0x0B72 and detected["source"] == "amsdos_header", detected
 
+# ---- API 1.6 advanced web controls ----
+configuration = call("machine.configure", {})
+assert configuration["crtc_type"] in range(5) and configuration["ram_kb"] >= 64
+assert call("machine.configure", {"amx": True, "fast_disc": False})["amx"] is True
+assert call("input.amx", {"dx": 12, "dy": -7, "buttons": 1}) is True
+fails("input.amx", {"buttons": 4}, "buttons")
+call("machine.configure", {"amx": False, "fast_disc": True})
+
+call("debug.attach")
+call("debug.history.enable", {"enabled": True})
+call("debug.history.clear")
+call("debug.resume")
+call("run.frames", {"count": 1})
+history = call("debug.history.list", {"limit": 8})
+assert history["total"] >= 2 and len(history["instructions"]) >= 2, history
+evaluated = call("debug.eval", {"expression": "PC"})
+assert evaluated["ok"] and evaluated["value"] == call("cpu.registers")["pc"], evaluated
+step_over = call("debug.step_over")
+assert set(step_over) == {"pc", "running"}
+view = call("debug.screen", {"view": "raster"})
+assert (view["width"], view["height"]) == (768, 270) and len(base64.b64decode(view["data_base64"])) == 768 * 270 * 4
+call("debug.log.clear")
+assert call("debug.log.list") == {"total": 0, "first": 0, "lines": []}
+
+# A log message turns a normal breakpoint into a logpoint and is returned by the breakpoint inventory.
+pc = call("cpu.registers")["pc"]
+created = call("debug.breakpoints.toggle_code", {"address": pc})
+if created["set"]:
+    bp = next(item for item in call("debug.breakpoints.list")["breakpoints"] if item["start"] == pc)
+    assert call("debug.breakpoints.set_log", {"id": bp["id"], "message": "PC={PC}"}) is True
+    assert next(item for item in call("debug.breakpoints.list")["breakpoints"] if item["id"] == bp["id"])["log"] == "PC={PC}"
+    call("debug.breakpoints.remove", {"id": bp["id"]})
+
 # ---- contract: api/schema.json and the code list exactly the same methods ----
 import re
 schema = json.loads((root / "api" / "schema.json").read_text())
@@ -928,4 +972,4 @@ fails("tape.nope", {}, "method not found")
 
 proc.stdin.close()
 assert proc.wait(timeout=10) == 0
-print("headless API 1.4: PASS (input, display, audio, tape, disc media, debugger)")
+print("headless API 1.6: PASS (input, display, audio, tape, disc media, debugger)")

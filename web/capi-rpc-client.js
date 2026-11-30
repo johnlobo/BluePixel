@@ -87,11 +87,14 @@ export async function createBluePixelApi(createModule) {
     tapeRemove() { return rpc("tape.remove"); },
     runFrame() { return rpc("run.frames", { count: 1 }).break; },
     reset() { return rpc("machine.reset"); },
+    setModel(model) { return rpc("machine.set_model", { model: String(model) }); },
+    configure(options = {}) { return rpc("machine.configure", options); },
     setMonitor(monitor) { return rpc("display.set_monitor", { monitor }); },
     setScanlines(level) { scanlinesLevel = level; },
     typeText(ptr) { return rpc("input.text", { text: fromStringPtr(ptr) }); },
     key(key, down) { return rpc("input.key", { key, down: Boolean(down) }); },
     joystick(bit, down) { return rpc("input.joystick", { bit, down: Boolean(down) }); },
+    amxMouse(dx, dy, buttons) { return rpc("input.amx", { dx: Math.round(dx), dy: Math.round(dy), buttons }); },
     renderFrame() {
       const pal = scanlinesLevel === 1;
       const scanlines = scanlinesLevel !== 2;
@@ -121,7 +124,7 @@ export async function createBluePixelApi(createModule) {
     debugAttach: () => rpc("debug.attach"),
     debugAttached: () => rpc("debug.status").attached,
     debugResume: () => rpc("debug.resume"), debugPause: () => rpc("debug.pause"),
-    debugStepInto: () => rpc("debug.step_into"), debugStepOut: () => rpc("debug.step_out"),
+    debugStepInto: () => rpc("debug.step_into"), debugStepOver: () => rpc("debug.step_over"), debugStepOut: () => rpc("debug.step_out"),
     debugRegister(index) { const r = reg(); return [r.af, r.bc, r.de, r.hl, r.ix, r.iy, r.sp, r.pc, r.im, (r.iff1 ? 1 : 0) | (r.iff2 ? 2 : 0), r.nops * 4][index] ?? 0; },
     debugDisassemble(address, ptr, size) { const text = rpc("debug.disassemble", { address: address & 0xffff }).instructions[0]?.text || ""; wasm.stringToUTF8(text, ptr, size); return text.length; },
     debugInstructionLength(address) { return rpc("debug.disassemble", { address: address & 0xffff }).instructions[0]?.length || 1; },
@@ -146,6 +149,7 @@ export async function createBluePixelApi(createModule) {
     debugBreakpointEnd(id) { return bpList().find(bp => bp.id === id)?.end ?? 0; },
     debugBreakpointPassCount(id) { return bpList().find(bp => bp.id === id)?.pass_count ?? 0; },
     debugBreakpointCondition(id, ptr, size) { const value = bpList().find(bp => bp.id === id)?.condition || ""; wasm.stringToUTF8(value, ptr, size); return value.length; },
+    debugBreakpointLog(id) { return bpList().find(bp => bp.id === id)?.log || ""; },
     debugRemoveBreakpoint(id) { return rpc("debug.breakpoints.remove", { id }); },
     debugAddMemoryBreakpoint(start, end, write) { return rpc("debug.breakpoints.add_memory", { start, end, access: write ? "write" : "read" }).id; },
     debugSetBreakpointCondition(id, ptr, passCount) {
@@ -158,6 +162,7 @@ export async function createBluePixelApi(createModule) {
         return false;
       }
     },
+    debugSetBreakpointLog(id, message) { return rpc("debug.breakpoints.set_log", { id, message }); },
     debugLastError() { facade.lastErrorPtr ??= wasm._malloc(256); if (facade.lastErrorPtr) wasm.stringToUTF8(facade.lastBreakpointError || "", facade.lastErrorPtr, 256); return facade.lastErrorPtr || 0; },
     debugSymbolSet(ptr, value) { return rpc("debug.symbols.set", { name: fromStringPtr(ptr), value }); },
     debugSymbolClear() { return rpc("debug.symbols.clear"); },
@@ -173,6 +178,13 @@ export async function createBluePixelApi(createModule) {
     },
     debugMarkData(start, end) { return rpc("debug.data.mark", { start, end }); },
     debugClearData(address) { return rpc("debug.data.clear", { address }); },
+    debugHistoryEnable(enabled = true) { return rpc("debug.history.enable", { enabled }); },
+    debugHistory(limit = 512) { return rpc("debug.history.list", { limit }); },
+    debugHistoryClear() { return rpc("debug.history.clear"); },
+    debugEval(expression) { return rpc("debug.eval", { expression }); },
+    debugLog(since = 0) { return rpc("debug.log.list", { since }); },
+    debugLogClear() { return rpc("debug.log.clear"); },
+    debugScreen(view) { const result = rpc("debug.screen", { view }); return { ...result, bytes: fromBase64(result.data_base64) }; },
   });
   return facade;
 }
