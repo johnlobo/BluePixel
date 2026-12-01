@@ -124,6 +124,7 @@ class BluePixelPlayer extends HTMLElement {
     this.token = crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`;
     this.diskBytes = null;
     this.diskUrl = null;
+    this.shellHtml = null;
     this.candidates = [];
     this.started = false;
     this.ready = false;
@@ -169,12 +170,18 @@ class BluePixelPlayer extends HTMLElement {
       if (!/^https?:$/.test(url.protocol) || url.origin !== location.origin) {
         throw new Error("The DSK must use HTTP or HTTPS and be hosted on this website.");
       }
+      const shellRequest = fetch(new URL("./index.html", import.meta.url));
       const response = await fetch(url, { credentials: "same-origin" });
       if (!response.ok) throw new Error(`Could not load the DSK (HTTP ${response.status}).`);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (!bytes.length || bytes.length > MAX_DISK_BYTES) throw new Error("The DSK is empty or larger than 8 MB.");
+      const shellResponse = await shellRequest;
+      if (!shellResponse.ok) throw new Error(`Could not load BluePixel (HTTP ${shellResponse.status}).`);
+      const shellHtml = await shellResponse.text();
+      if (!shellHtml.includes("<script type=\"module\" src=\"app.js\"></script>")) throw new Error("The BluePixel player template is not valid.");
       this.diskUrl = url;
       this.diskBytes = bytes;
+      this.shellHtml = shellHtml;
       this.candidates = detectRunCandidates(bytes);
       this.renderCandidates();
       this.elements.play.disabled = false;
@@ -209,11 +216,11 @@ class BluePixelPlayer extends HTMLElement {
     this.elements.play.textContent = "Starting…";
     this.elements.status.classList.remove("error");
     this.elements.status.textContent = "Starting the emulator…";
-    const url = new URL("./index.html", import.meta.url);
-    url.searchParams.set("player", this.token);
-    url.searchParams.set("machine", safeMachine(this.getAttribute("machine")));
-    if (this.getAttribute("interface") !== "full") url.searchParams.set("embed", "1");
-    this.elements["emulator-frame"].src = url.href;
+    const base = new URL("./", import.meta.url).href;
+    const metadata = `<base href="${base}"><meta name="bluepixel-player" content="${this.token}"><meta name="bluepixel-machine" content="${safeMachine(this.getAttribute("machine"))}">`;
+    let shell = this.shellHtml.replace("<head>", `<head>${metadata}`);
+    if (this.getAttribute("interface") !== "full") shell = shell.replace("<html lang=\"en\">", "<html lang=\"en\" class=\"embed\">");
+    this.elements["emulator-frame"].srcdoc = shell;
     this.elements["emulator-frame"].hidden = false;
   }
 
@@ -227,7 +234,7 @@ class BluePixelPlayer extends HTMLElement {
         type: "bluepixel:init", token: this.token, disk: bytes,
         name: this.diskUrl.pathname.split("/").pop() || "game.dsk",
         source: this.diskUrl.href, command: this.selectedCommand(), warp: safeWarp(this.getAttribute("warp")),
-      }, new URL(this.elements["emulator-frame"].src).origin, [bytes]);
+      }, location.origin, [bytes]);
     } else if (message.type === "bluepixel:started") {
       this.elements.cover.hidden = true;
       this.elements.toolbar.hidden = this.getAttribute("interface") === "full";
@@ -247,7 +254,7 @@ class BluePixelPlayer extends HTMLElement {
 
   sendCommand(command) {
     if (!this.ready) return;
-    this.elements["emulator-frame"].contentWindow.postMessage({ type: "bluepixel:command", token: this.token, command }, new URL(this.elements["emulator-frame"].src).origin);
+    this.elements["emulator-frame"].contentWindow.postMessage({ type: "bluepixel:command", token: this.token, command }, location.origin);
   }
 
   async toggleFullscreen() {

@@ -319,8 +319,9 @@ let hasOS = false;
 let hasBasic = false;
 // ?machine=464|664|6128 (default 6128): chosen once, before the ROMs load. The disk ROM stays (a 464 or 664 with a
 // DDI-1 interface reads discs too).
-const launchParams = parseLaunchParams(location.search, location.href);
-const playerToken = new URLSearchParams(location.search).get("player");
+const playerToken = document.querySelector('meta[name="bluepixel-player"]')?.content || new URLSearchParams(location.search).get("player");
+const playerMachine = document.querySelector('meta[name="bluepixel-machine"]')?.content;
+const launchParams = parseLaunchParams(playerMachine ? `?machine=${encodeURIComponent(playerMachine)}` : location.search, location.href);
 const machineName = `CPC ${launchParams.machine}`;
 const MACHINE_ROMS = { 464: ["OS464.ROM", "BASIC1-0.ROM"], 664: ["OS664.ROM", "BASIC664.ROM"], 6128: ["OS6128.ROM", "BASIC1-1.ROM"] };
 let hasSnapshot = false;
@@ -888,10 +889,24 @@ function openDebuggerWindow() {
     return true;
   }
   const url = new URL("./debugger.html", import.meta.url).href;
-  debuggerWindow = window.open(url, "BluePixelDebugger", "popup=yes,width=1080,height=760,resizable=yes,scrollbars=yes");
+  debuggerWindow = window.open(playerToken ? "" : url, "BluePixelDebugger", "popup=yes,width=1080,height=760,resizable=yes,scrollbars=yes");
   if (!debuggerWindow) {
     status.textContent = "The browser blocked the debugger window. Allow pop-ups for BluePixel, then press F7 again.";
     return false;
+  }
+  if (playerToken) {
+    fetch(url).then(async response => {
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const base = new URL("./", url).href;
+      const html = (await response.text()).replace("<head>", `<head><base href="${base}">`);
+      debuggerWindow.document.open();
+      debuggerWindow.document.write(html);
+      debuggerWindow.document.close();
+    }).catch(error => {
+      status.textContent = `Could not open the debugger: ${error.message}`;
+      debuggerWindow?.close();
+      debuggerWindow = null;
+    });
   }
   pauseForDebugger();
   return true;
