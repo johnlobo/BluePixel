@@ -9,7 +9,7 @@ Place the DSK on the same website as your page, then add:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-v0.1.0/web/bluepixel-player.js">
+  src="https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-0.1.0/web/bluepixel-player.js">
 </script>
 
 <bluepixel-player
@@ -73,13 +73,13 @@ bluepixel-player {
 Use the immutable release in production:
 
 ```text
-https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-v0.1.0/web/bluepixel-player.js
+https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-0.1.0/web/bluepixel-player.js
 ```
 
 Use the compatible 0.x channel to receive later 0.x updates automatically:
 
 ```text
-https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-v0/web/bluepixel-player.js
+https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-0/web/bluepixel-player.js
 ```
 
 Pinning an exact release is safer because a channel update may change behaviour. The old `embed=1` URL integration remains available during the 0.1 transition and will be retired after the player is stable.

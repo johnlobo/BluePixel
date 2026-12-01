@@ -9,7 +9,7 @@ Coloca el DSK en el mismo sitio web que la página y añade:
 ```html
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-v0.1.0/web/bluepixel-player.js">
+  src="https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-0.1.0/web/bluepixel-player.js">
 </script>
 
 <bluepixel-player
@@ -73,13 +73,13 @@ bluepixel-player {
 Usa la versión inmutable en producción:
 
 ```text
-https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-v0.1.0/web/bluepixel-player.js
+https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-0.1.0/web/bluepixel-player.js
 ```
 
 Usa el canal compatible 0.x para recibir automáticamente futuras actualizaciones 0.x:
 
 ```text
-https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-v0/web/bluepixel-player.js
+https://cdn.jsdelivr.net/gh/johnlobo/BluePixel@player-0/web/bluepixel-player.js
 ```
 
 Fijar una versión exacta es más seguro, porque una actualización del canal puede cambiar el comportamiento. La integración antigua mediante `embed=1` seguirá disponible durante la transición 0.1 y se retirará cuando el reproductor sea estable.
