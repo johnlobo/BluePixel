@@ -320,6 +320,7 @@ let hasBasic = false;
 // ?machine=464|664|6128 (default 6128): chosen once, before the ROMs load. The disk ROM stays (a 464 or 664 with a
 // DDI-1 interface reads discs too).
 const launchParams = parseLaunchParams(location.search, location.href);
+const playerToken = new URLSearchParams(location.search).get("player");
 const machineName = `CPC ${launchParams.machine}`;
 const MACHINE_ROMS = { 464: ["OS464.ROM", "BASIC1-0.ROM"], 664: ["OS664.ROM", "BASIC664.ROM"], 6128: ["OS6128.ROM", "BASIC1-1.ROM"] };
 let hasSnapshot = false;
@@ -450,8 +451,77 @@ async function loadDefaultROMs() {
   clearHintAfterFrame = true;
   status.textContent = results[2] ? `${machineName} ROM set loaded. Running.` : `${machineName} is running without the optional disk ROM.`;
   await startFromUrl();
+  if (playerToken && parent !== window) postPlayer("bluepixel:ready", { version: "0.1.0" });
 }
-loadDefaultROMs();
+loadDefaultROMs().catch(error => {
+  postPlayer("bluepixel:error", { message: error.message });
+  console.error(error);
+});
+
+function postPlayer(type, details = {}) {
+  if (playerToken && parent !== window) parent.postMessage({ type, token: playerToken, ...details }, "*");
+}
+
+function playerState() {
+  return { running, sound: soundEnabled && audioContext?.state !== "suspended" };
+}
+
+async function startFromPlayer(message) {
+  if (!(message.disk instanceof ArrayBuffer)) throw new Error("The player did not provide a valid DSK.");
+  const command = typeof message.command === "string" ? message.command.replace(/[\r\n]+$/, "") : "";
+  if (command.length > 200 || /[\x00-\x1F\x7F]/.test(command)) throw new Error("The start command is not valid.");
+  const warp = Number.isInteger(message.warp) ? Math.max(0, Math.min(message.warp, 3000)) : 0;
+  let bytes = new Uint8Array(message.disk);
+  if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new Error("The DSK is empty or larger than 8 MB.");
+  const source = typeof message.source === "string" ? message.source : `player:${message.name || "game.dsk"}`;
+  let originalFiles = null;
+  let key = null;
+  try {
+    originalFiles = new AmsdosDisc(bytes).files();
+    key = discKey(new URL(source, location.href));
+    const saved = await fileStore.get(key);
+    bytes = applySavedFiles(bytes, saved).image;
+  } catch { originalFiles = null; key = null; }
+  running = false;
+  if (!transfer(bytes, (ptr, size) => core.loadDisc(0, ptr, size, message.name || "game.dsk"))) {
+    throw new Error("This is not a supported DSK image.");
+  }
+  currentDiskNames[0] = message.name || "game.dsk";
+  saveDiskButtons[0].disabled = false;
+  if (key && originalFiles) watchSavedFiles(key, originalFiles, bytes);
+  let remaining = warp;
+  if (command) {
+    const boot = 150;
+    for (let i = 0; i < boot; i++) core.runFrame();
+    remaining = Math.max(0, remaining - boot);
+    const text = new TextEncoder().encode(command + "\n\0");
+    transfer(text, ptr => core.typeText(ptr));
+  }
+  for (let i = 0; i < remaining; i++) core.runFrame();
+  drawFrame();
+  running = true;
+  runButton.textContent = "Pause";
+  clearHintAfterFrame = true;
+  lastTime = 0;
+  frameDebt = 0;
+  await setSoundEnabled(true);
+  canvas.focus();
+  postPlayer("bluepixel:started");
+  postPlayer("bluepixel:state", playerState());
+}
+
+window.addEventListener("message", async event => {
+  if (!playerToken || event.source !== parent || event.data?.token !== playerToken) return;
+  try {
+    if (event.data.type === "bluepixel:init") await startFromPlayer(event.data);
+    else if (event.data.type === "bluepixel:command") {
+      if (event.data.command === "pause") await runButton.click();
+      else if (event.data.command === "sound") await setSoundEnabled(!soundEnabled || audioContext?.state === "suspended");
+      else if (event.data.command === "reset") resetButton.click();
+      postPlayer("bluepixel:state", playerState());
+    }
+  } catch (error) { postPlayer("bluepixel:error", { message: error.message }); }
+});
 
 // ?disk=…&sym=…&run=…&warp=… (see web/README.md, "Carga por URL")
 async function startFromUrl() {

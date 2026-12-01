@@ -198,6 +198,29 @@ export class AmsdosDisc {
   }
 }
 
+// Commands that are plausible entry points for an AMSDOS DATA disc. A conventional loader wins;
+// otherwise expose all BASIC programs and headered binaries so the player can ask the visitor.
+export function detectRunCandidates(image) {
+  let files;
+  try { files = new AmsdosDisc(image).files(); }
+  catch { return []; }
+  const priority = ["DISC", "DISK", "MENU", "LOADER", "AUTO", "START", "GAME"];
+  const candidates = files.filter(file => {
+    const extension = file.name.includes(".") ? file.name.split(".").pop() : "";
+    if (extension === "BAS") return true;
+    if (extension !== "BIN" || file.data.length < 69) return false;
+    let checksum = 0;
+    for (let i = 0; i < 67; i++) checksum += file.data[i];
+    return file.data[18] === 2 && (checksum & 0xFFFF) === (file.data[67] | (file.data[68] << 8));
+  }).map(file => {
+    const base = file.name.replace(/\.(BAS|BIN)$/i, "");
+    const rank = priority.indexOf(base);
+    return { name: file.name, command: `RUN"${base}"`, rank: rank < 0 ? priority.length : rank };
+  });
+  candidates.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+  return candidates.map(({ name, command }) => ({ name, command }));
+}
+
 // "catdoku.sav" -> "CATDOKU.SAV"; 8.3, printable ASCII only.
 export function normaliseName(name) {
   const upper = String(name).toUpperCase();

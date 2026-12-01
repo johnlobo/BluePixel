@@ -4,6 +4,8 @@ The browser build reuses the portable C emulator core through WebAssembly. It cu
 
 Firmware is included in `web/roms/`. User-loaded media stays in the browser on the user’s device.
 
+To embed a DSK in another website with the jsDelivr Web Component, see the BluePixel Player 0.1.0 guide in [English](PLAYER.en.md) or [Spanish](PLAYER.es.md).
+
 ## Ejecutar una copia local
 
 Los archivos precompilados `bluepixel-capi.js` y `bluepixel-capi.wasm` están incluidos. No necesitas instalar Emscripten para usar la versión web. Desde la carpeta raíz del repositorio, inicia un servidor HTTP:

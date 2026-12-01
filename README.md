@@ -2,6 +2,8 @@
 
 Emulador de Amstrad CPC 6128 para macOS y navegador.
 
+El código fuente se distribuye bajo [Apache License 2.0](LICENSE). Para integrar un juego en otra web con una sola etiqueta, consulta la documentación de BluePixel Player en [español](web/PLAYER.es.md) o [inglés](web/PLAYER.en.md).
+
 ## Usar la versión web
 
 No hace falta instalar nada. Abre [BluePixel Web](https://johnlobo.github.io/BluePixel/) en un navegador moderno con WebAssembly y JavaScript activados. La web incluye las ROMs y arranca automáticamente el CPC 6128.

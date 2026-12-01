@@ -4,7 +4,7 @@
 //   node Tests/wasm/test_amsdos.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { AmsdosDisc, AmsdosError, normaliseName } from "../../web/amsdos.js";
+import { AmsdosDisc, AmsdosError, detectRunCandidates, normaliseName } from "../../web/amsdos.js";
 import createModule from "../../web/bluepixel-capi.js";
 import { createBluePixelApi } from "../../web/capi-rpc-client.js";
 
@@ -23,7 +23,17 @@ const pattern = (length, seed) => Uint8Array.from({ length }, (_, i) => (i * 7 +
   assert.equal(sum & 0xFFFF, bin.data[67] | (bin.data[68] << 8), "AMSDOS header checksum");
   const length = bin.data[64] | (bin.data[65] << 8);
   assert(bin.data.length >= 128 + length, "file holds its declared length");
+  assert.deepEqual(detectRunCandidates(nave), [{ name: "NAVE.BIN", command: 'RUN"NAVE"' }]);
+  const chooser = new AmsdosDisc(nave);
+  chooser.write("DISC.BIN", bin.data);
+  chooser.write("RAW.BIN", pattern(256, 9));
+  assert.deepEqual(detectRunCandidates(chooser.image), [
+    { name: "DISC.BIN", command: 'RUN"DISC"' },
+    { name: "NAVE.BIN", command: 'RUN"NAVE"' },
+  ], "conventional loaders are first and raw data files are not offered");
 }
+
+assert.deepEqual(detectRunCandidates(new Uint8Array(512)), [], "unknown disc formats fall back to BASIC");
 
 // --- write / read back, replace, several extents ---
 {
