@@ -376,8 +376,9 @@ try {
 document.addEventListener("mousemove", event => {
   if (!advancedConfig.amx || (document.pointerLockElement !== canvas && event.target !== canvas)) return;
   const rect = canvas.getBoundingClientRect();
-  const scaledX = event.movementX * canvas.width / rect.width + amxRemainderX;
-  const scaledY = event.movementY * canvas.height / rect.height + amxRemainderY;
+  // The framebuffer is a 2x representation of the CPC display; AMX movement uses logical pixels.
+  const scaledX = event.movementX * canvas.width / (rect.width * 2) + amxRemainderX;
+  const scaledY = event.movementY * canvas.height / (rect.height * 2) + amxRemainderY;
   const dx = Math.trunc(scaledX), dy = Math.trunc(scaledY);
   amxRemainderX = scaledX - dx; amxRemainderY = scaledY - dy;
   if (dx || dy) core.amxMouse(Math.max(-32768, Math.min(32767, dx)), Math.max(-32768, Math.min(32767, dy)), amxButtons);
