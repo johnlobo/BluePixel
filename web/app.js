@@ -302,6 +302,10 @@ window.addEventListener("keydown", event => {
 });
 
 canvas.addEventListener("click", event => {
+  if (advancedConfig.amx && !menuOpen) {
+    canvas.focus();
+    return;
+  }
   if (!menuOpen) {
     showMenuTip();
     if (!running) openMenu();
@@ -376,15 +380,15 @@ try {
 document.addEventListener("mousemove", event => {
   if (!advancedConfig.amx || (document.pointerLockElement !== canvas && event.target !== canvas)) return;
   const rect = canvas.getBoundingClientRect();
-  // The framebuffer is a 2x representation of the CPC display; AMX movement uses logical pixels.
-  const scaledX = event.movementX * canvas.width / (rect.width * 2) + amxRemainderX;
-  const scaledY = event.movementY * canvas.height / (rect.height * 2) + amxRemainderY;
+  // The framebuffer is doubled; a little extra reduction matches common AMX software better.
+  const scaledX = event.movementX * canvas.width / (rect.width * 2.5) + amxRemainderX;
+  const scaledY = event.movementY * canvas.height / (rect.height * 2.5) + amxRemainderY;
   const dx = Math.trunc(scaledX), dy = Math.trunc(scaledY);
   amxRemainderX = scaledX - dx; amxRemainderY = scaledY - dy;
   if (dx || dy) core.amxMouse(Math.max(-32768, Math.min(32767, dx)), Math.max(-32768, Math.min(32767, dy)), amxButtons);
 });
 canvas.addEventListener("mousedown", event => {
-  if (!advancedConfig.amx || event.button > 2) return;
+  if (!advancedConfig.amx || menuOpen || event.button > 2) return;
   event.preventDefault();
   if (amxPointerLock && document.pointerLockElement !== canvas) {
     const request = canvas.requestPointerLock?.();
@@ -394,7 +398,7 @@ canvas.addEventListener("mousedown", event => {
   core.amxMouse(0, 0, amxButtons);
 });
 canvas.addEventListener("mouseup", event => {
-  if (!advancedConfig.amx || event.button > 2) return;
+  if (!advancedConfig.amx || menuOpen || event.button > 2) return;
   event.preventDefault();
   amxButtons &= ~(event.button === 2 ? 2 : 1);
   core.amxMouse(0, 0, amxButtons);
