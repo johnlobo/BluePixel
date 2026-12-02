@@ -410,18 +410,27 @@ void cpc_amx_mouse(CPC *c, int dx, int dy, uint8_t buttons) {
     if (!replay_input(c, CPC_EV_AMX, dx, dy, buttons, NULL)) return;
     cpc_amx_mouse_raw(c, dx, dy, buttons);
 }
-void cpc_amx_mouse_raw(CPC *c, int dx, int dy, uint8_t buttons) { c->amx_dx += dx; c->amx_dy += dy; c->amx_buttons = buttons; }
+static int amx_accumulate(int current, int movement) {
+    int64_t total = (int64_t)current + movement;
+    /* Bound queued motion to 320 ms at 50 Hz so the guest cannot lag far behind the host. */
+    if (total < -16) return -16;
+    if (total > 16) return 16;
+    return (int)total;
+}
+void cpc_amx_mouse_raw(CPC *c, int dx, int dy, uint8_t buttons) {
+    c->amx_dx = amx_accumulate(c->amx_dx, dx); c->amx_dy = amx_accumulate(c->amx_dy, dy); c->amx_buttons = buttons;
+}
 
-/* Like WinAPE: once per frame a direction line is held low if the mouse moved that way at all. */
+/* One quadrature step per frame: retain the rest so quick host movement is not lost. */
 static void amx_frame(CPC *c) {
     uint8_t r = 0xFF;
     if (c->amx_enabled) {
-        if (c->amx_dx < 0) r &= ~0x04; else if (c->amx_dx > 0) r &= ~0x08;
-        if (c->amx_dy < 0) r &= ~0x01; else if (c->amx_dy > 0) r &= ~0x02;
+        if (c->amx_dx < 0) { r &= ~0x04; c->amx_dx++; } else if (c->amx_dx > 0) { r &= ~0x08; c->amx_dx--; }
+        if (c->amx_dy < 0) { r &= ~0x01; c->amx_dy++; } else if (c->amx_dy > 0) { r &= ~0x02; c->amx_dy--; }
         if (c->amx_buttons & 1) r &= ~0x10;
         if (c->amx_buttons & 2) r &= ~0x20;
-    }
-    c->amx_dx = c->amx_dy = 0; c->amx_row = r;
+    } else { c->amx_dx = c->amx_dy = 0; c->amx_buttons = 0; }
+    c->amx_row = r;
 }
 
 void cpc_joystick(CPC *c, int bit, bool down) {

@@ -15,7 +15,7 @@ No hace falta instalar nada. Abre [BluePixel Web](https://johnlobo.github.io/Blu
 - En **File → Save Screenshot…** guarda una captura PNG del área de emulación. **Settings → Machine → Full Screen** muestra el CPC en pantalla completa sin deformar el formato 4:3.
 - **Settings → Display** permite elegir monitor color/verde/grises, tamaño de pantalla y velocidad de emulación (50%–500%). Estas preferencias se guardan en el navegador.
 - El sonido está activado por defecto. El navegador lo habilita después del primer clic o pulsación de tecla.
-- El teclado, un gamepad estándar (cruceta o stick izquierdo; A/B para disparar) y los controles táctiles llevan el joystick del CPC. En pantallas táctiles aparecen automáticamente; puedes activarlos o desactivarlos en **Settings → Controls**.
+- El teclado, un gamepad estándar (cruceta o stick izquierdo; A/B para disparar) y los controles táctiles llevan el joystick del CPC. En pantallas táctiles aparecen automáticamente; puedes activarlos o desactivarlos en **Settings → Controls**. Allí también puedes activar el ratón AMX y su captura opcional del puntero; con AMX activo el cursor del sistema se oculta sobre la pantalla.
 - **F7** o **Debug → Open Debugger…** abre el depurador en una ventana independiente y pausa la emulación. Muestra registros Z80 y desensamblado, permite avanzar instrucción a instrucción, consultar/editar memoria y poner breakpoints de código o de lectura/escritura. Admite condiciones como `A=#42` o `value<>previous` y un contador de pasadas. Al cerrar la ventana, la máquina permanece pausada hasta que pulses **Continue**.
 - En **Settings** puedes cambiar las ROMs, pausar o reiniciar la máquina y activar o desactivar el sonido.
 

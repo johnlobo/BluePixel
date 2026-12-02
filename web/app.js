@@ -53,6 +53,7 @@ if (![0.5, 1, 2, 5].includes(emulationSpeed)) emulationSpeed = 1;
 const touchPreference = readPreference("touch", "");
 let touchControlsEnabled = touchPreference === "1" ? true : touchPreference === "0" ? false
   : matchMedia("(hover: none) and (pointer: coarse)").matches;
+let amxPointerLock = readPreference("amx-pointer-lock", "0") === "1";
 const VOLUME_LEVELS = [0.25, 0.5, 0.75, 1];
 let volume = Number(readPreference("volume", "1"));
 if (!VOLUME_LEVELS.includes(volume)) volume = 1;
@@ -68,7 +69,24 @@ catch { advancedConfig = advancedDefaults; }
 function applyAdvancedConfig(changes) {
   advancedConfig = core.configure({ ...changes });
   writePreference("advanced-config", JSON.stringify(advancedConfig));
+  updateAmxPresentation();
   status.textContent = "Advanced machine configuration applied.";
+}
+
+function updateAmxPresentation() {
+  screenWrap.classList.toggle("amx-active", advancedConfig.amx);
+  if (!advancedConfig.amx) {
+    amxRemainderX = 0;
+    amxRemainderY = 0;
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+  }
+}
+
+function setAmxPointerLock(enabled) {
+  amxPointerLock = enabled;
+  writePreference("amx-pointer-lock", enabled ? 1 : 0);
+  if (!enabled && document.pointerLockElement === canvas) document.exitPointerLock?.();
+  status.textContent = `AMX pointer lock ${enabled ? "enabled" : "disabled"}.`;
 }
 
 function configToggle(label, key) {
@@ -164,6 +182,8 @@ function menuGroups() {
       ]),
       menuBranch("Controls", [
         menuItem(`Touch Joystick ${touchControlsEnabled ? "On  ✓" : "Off"}`, () => { setTouchControlsEnabled(!touchControlsEnabled); writePreference("touch", touchControlsEnabled ? 1 : 0); }),
+        configToggle("AMX Mouse", "amx"),
+        menuItem(`AMX Pointer Lock ${amxPointerLock ? "On  ✓" : "Off"}`, () => setAmxPointerLock(!amxPointerLock), { disabled: !advancedConfig.amx }),
         menuItem(`Gamepad: ${navigator.getGamepads?.().some(Boolean) ? "Connected" : "Not connected"}`, () => {
           status.textContent = navigator.getGamepads?.().some(Boolean)
             ? "Gamepad connected. Use the D-pad or left stick; A/B are fire buttons."
@@ -175,7 +195,7 @@ function menuGroups() {
         menuBranch("RAM", [64, 128, 320, 576].map(value => menuItem(`${value} KB${advancedConfig.ram_kb === value ? "  ✓" : ""}`, () => applyAdvancedConfig({ ram_kb: value })))),
         configToggle("Amstrad Plus", "plus"), configToggle("Plus PPI", "plus_ppi"),
         configToggle("Fast Disc", "fast_disc"), configToggle("Turbo CPU", "turbo"),
-        configToggle("Four Drives", "four_drives"), configToggle("AMX Mouse", "amx"),
+        configToggle("Four Drives", "four_drives"),
         configToggle("AMDrum", "amdrum"), configToggle("Digiblaster", "digiblaster"),
         configToggle("Multiface II", "multiface"), configToggle("Joystick", "joystick"),
         configToggle("Linear Palette", "linear_palette"), configToggle("Stereo", "stereo"),
@@ -335,6 +355,8 @@ let audioPtr;
 let pressed = new Map();
 let audioConnected = false;
 let amxButtons = 0;
+let amxRemainderX = 0;
+let amxRemainderY = 0;
 let debugScreenView = "normal";
 
 try {
@@ -351,12 +373,22 @@ try {
   throw error;
 }
 
-canvas.addEventListener("mousemove", event => {
-  if (advancedConfig.amx && (event.movementX || event.movementY)) core.amxMouse(event.movementX, event.movementY, amxButtons);
+document.addEventListener("mousemove", event => {
+  if (!advancedConfig.amx || (document.pointerLockElement !== canvas && event.target !== canvas)) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaledX = event.movementX * canvas.width / rect.width + amxRemainderX;
+  const scaledY = event.movementY * canvas.height / rect.height + amxRemainderY;
+  const dx = Math.trunc(scaledX), dy = Math.trunc(scaledY);
+  amxRemainderX = scaledX - dx; amxRemainderY = scaledY - dy;
+  if (dx || dy) core.amxMouse(Math.max(-32768, Math.min(32767, dx)), Math.max(-32768, Math.min(32767, dy)), amxButtons);
 });
 canvas.addEventListener("mousedown", event => {
   if (!advancedConfig.amx || event.button > 2) return;
   event.preventDefault();
+  if (amxPointerLock && document.pointerLockElement !== canvas) {
+    const request = canvas.requestPointerLock?.();
+    request?.catch(() => { status.textContent = "The browser did not allow AMX pointer lock."; });
+  }
   amxButtons |= event.button === 2 ? 2 : 1;
   core.amxMouse(0, 0, amxButtons);
 });
@@ -437,6 +469,7 @@ async function loadDefaultROMs() {
     [osROM.value, basicROM.value] = MACHINE_ROMS[launchParams.machine];
   }
   advancedConfig = core.configure(advancedConfig);
+  updateAmxPresentation();
   const results = await Promise.all([
     loadROMFromFolder(osROM, -1, "os"),
     loadROMFromFolder(basicROM, 0, "basic"),
