@@ -412,9 +412,9 @@ void cpc_amx_mouse(CPC *c, int dx, int dy, uint8_t buttons) {
 }
 static int amx_accumulate(int current, int movement) {
     int64_t total = (int64_t)current + movement;
-    /* Bound queued motion to 320 ms at 50 Hz so the guest cannot lag far behind the host. */
-    if (total < -16) return -16;
-    if (total > 16) return 16;
+    /* Bound queued motion to 80 ms at 50 Hz so the guest stays close to the host. */
+    if (total < -4) return -4;
+    if (total > 4) return 4;
     return (int)total;
 }
 void cpc_amx_mouse_raw(CPC *c, int dx, int dy, uint8_t buttons) {

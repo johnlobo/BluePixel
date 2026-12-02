@@ -807,7 +807,7 @@ static int run_amxtest(const char *roms) {
     cpc_run_frame(c); CHECK(c->amx_row == (uint8_t)~(0x02 | 0x20), "independent axes drain at their own rate");
     cpc_run_frame(c); CHECK(c->amx_row == (uint8_t)~0x20, "second movement queue drains");
     cpc_amx_mouse(c, 100, 0, 0);
-    for (int i = 0; i < 16; i++) cpc_run_frame(c);
+    for (int i = 0; i < 4; i++) cpc_run_frame(c);
     CHECK(c->amx_row == (uint8_t)~0x08, "large movement is bounded and retained");
     cpc_run_frame(c); CHECK(c->amx_row == 0xFF, "bounded movement queue drains without a long tail");
     cpc_destroy(c);
