@@ -17,7 +17,7 @@ User manual (Spanish, HTML, start at [docs/index.html](docs/index.html)): living
   builds the menus; `Debug*.swift`, `DebuggerController.swift`, `SymbolsWindow.swift`, `HistoryWindow.swift`,
   `WatchLogWindows.swift` are the debugger UI; `SettingsController.swift`, `Pokes.swift`, `Help.swift`,
   `LaunchOptions.swift` (command line), `Session.swift` (record/replay menu actions) are the rest.
-- `Sources/CPCApi/` — JSON-RPC 2.0 dispatcher in C (vendored `jsmn.h`); schema in `api/schema.json` (API 1.2, the contract: a test fails if the schema and
+- `Sources/CPCApi/` — JSON-RPC 2.0 dispatcher in C (vendored `jsmn.h`); schema in `api/schema.json` (the contract; its `api_version` is the current version: a test fails if the schema and
   the code list different methods). `api.c` core/state/run methods, `api_media.c` input/display/audio/tape/disc/ROM unload, `api_debug.c` `debug.*`,
   `api_util.c` + `api_internal.h` parsing and JSON helpers. A new method goes in the matching module, the schema and `Tests/headless/test_api_ext.py`.
   `Sources/CPCServer/` — stdio, authenticated Unix sockets and loopback WebSocket with token/Origin checks; see `docs/CONTROL-SERVER.md`. Desktop requests are queued to the emulator thread and use a borrowed CPCApi session.
